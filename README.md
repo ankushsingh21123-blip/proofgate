@@ -45,10 +45,10 @@ Errors are JSON: 400 for a body that fails validation, 404 for a role or reposit
 
 ## Stack
 
-- Runtime: Cloudflare Workers, one ES module, no framework and no build step.
-- Database: Cloudflare D1 (SQLite). Schema in `schema.sql`, including a foreign key from submissions to roles and a unique index that enforces the duplicate guard.
-- Frontend: server-rendered HTML and vanilla JavaScript served by the same worker, so there is one deployable artifact.
-- External API: the public GitHub REST API. An optional `GITHUB_TOKEN` secret raises the rate limit; without it the service still works and reports unknown checks instead of failing them.
+- Runtime: Vercel serverless functions in plain Node ESM, no framework and no build step.
+- Database: Postgres on Neon, free plan. Schema in `schema.sql`, including a foreign key from submissions to roles and a `UNIQUE (role_id, repo_url)` constraint, so the duplicate guard is enforced by the database rather than by a check in application code.
+- Frontend: static HTML and vanilla JavaScript in `public/`, calling the same JSON API.
+- External API: the public GitHub REST API. An optional `GITHUB_TOKEN` environment variable raises the rate limit; without it the service still works and reports unknown checks instead of failing them.
 
 ## Running the tests
 
@@ -56,13 +56,13 @@ Errors are JSON: 400 for a body that fails validation, 404 for a role or reposit
 npm test
 ```
 
-Nine tests run on Node's built-in test runner with no dependencies: URL parsing, request validation, the scoring rules including the unknown-check path, verdict thresholds, and the HTTP endpoints end to end against an in-memory stand-in for D1 (create a role, submit a repository with the GitHub API stubbed, refuse a duplicate, list, accept with a note, reject an invalid status, delete, and the 404 paths).
+Thirteen tests run on Node's built-in test runner with no dependencies: eight cover the scoring rules (URL parsing, request validation, the unknown-check path, a committed `.env` failing the hygiene check, verdict thresholds), and five drive the HTTP handlers end to end against an in-memory stand-in for Postgres (create a role, submit a repository with the GitHub API stubbed, refuse a duplicate with the real 23505 path, list with filters, accept with a note, reject an invalid status, delete, and the 404 and rate-limit paths).
 
 ## Deploying
 
-1. Create a D1 database and apply `schema.sql`.
-2. Create a Worker from `worker.js` and bind the database as `DB`.
-3. Optional: set `GITHUB_TOKEN` as a secret to raise the GitHub API rate limit.
+1. Create a Neon Postgres database (free plan) and apply `schema.sql`.
+2. Import this repository into Vercel as a project; it needs no build step.
+3. Set `DATABASE_URL` to the pooled Neon connection string, and optionally `GITHUB_TOKEN` to raise the GitHub API rate limit.
 
 ## Honest notes
 
