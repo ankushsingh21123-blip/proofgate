@@ -1,14 +1,14 @@
--- ProofGate schema (Cloudflare D1 / SQLite)
+-- ProofGate schema (PostgreSQL / Neon)
 CREATE TABLE IF NOT EXISTS roles (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   company TEXT NOT NULL,
   title TEXT NOT NULL,
   required_language TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS submissions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
   candidate TEXT NOT NULL,
   repo_url TEXT NOT NULL,
@@ -16,11 +16,12 @@ CREATE TABLE IF NOT EXISTS submissions (
   repo_name TEXT NOT NULL,
   score INTEGER NOT NULL,
   verdict TEXT NOT NULL,
-  checks TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending',
+  checks JSONB NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected')),
   reviewer_note TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- the duplicate guard is a constraint, not a check in application code
+  CONSTRAINT submissions_role_repo_unique UNIQUE (role_id, repo_url)
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_sub_role_repo ON submissions(role_id, repo_url);
-CREATE INDEX IF NOT EXISTS idx_sub_role ON submissions(role_id);
+CREATE INDEX IF NOT EXISTS idx_submissions_role ON submissions(role_id);
