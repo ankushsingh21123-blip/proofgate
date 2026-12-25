@@ -1,11 +1,17 @@
 {
   "name": "proofgate",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "Repo-proof scorecards for small hiring teams: submit a public repository, get a checklist scorecard, review it in a queue.",
   "scripts": {
-    "test": "node --test test/api.test.mjs",
-    "check": "node --check worker.js"
+    "test": "node --test test/score.test.mjs test/api.test.mjs",
+    "start": "node -e \"console.log('deploy on Vercel: api/ + public/')\""
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  },
+  "engines": {
+    "node": "20.x"
   }
 }
