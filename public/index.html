@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ProofGate - repo proof scorecards</title>
+<style>
+:root{--bg:#0f1115;--panel:#171a21;--line:#262b36;--ink:#e8ecf1;--dim:#9aa4b2;--ok:#3ddc97;--warn:#f5c451;--bad:#ef6b6b;--accent:#6aa8ff}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:20px 24px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+h1{font-size:18px;margin:0}h1 span{color:var(--dim);font-weight:400;font-size:13px;margin-left:8px}
+header a{color:var(--dim);font-size:13px;margin-left:auto}
+main{display:grid;grid-template-columns:320px 1fr;gap:20px;padding:20px 24px;align-items:start}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 12px}
+label{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px}
+input,select,textarea{width:100%;background:#0d1014;border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:8px 10px;font:inherit}
+button{background:var(--accent);color:#08111f;border:0;border-radius:7px;padding:9px 14px;font-weight:600;cursor:pointer;margin-top:12px}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.role{padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;cursor:pointer}
+.role.active{border-color:var(--accent)}
+.role b{display:block}.role small{color:var(--dim)}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px;background:#12151b}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.pill{font-size:11px;padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+.strong{color:var(--ok);border-color:var(--ok)}.mixed{color:var(--warn);border-color:var(--warn)}.thin{color:var(--bad);border-color:var(--bad)}
+.checks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chk{font-size:11px;padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+.chk.pass{color:var(--ok);border-color:#1f5c43}.chk.fail{color:var(--bad);border-color:#5c2020}.chk.unknown{opacity:.6}
+a{color:var(--accent)}.muted{color:var(--dim);font-size:12px}
+#msg{font-size:13px;margin-top:10px;min-height:18px}
+</style></head>
+<body>
+<header><h1>ProofGate<span>repo proof scorecards for hiring teams</span></h1><a href="https://github.com/ankushsingh21123-blip/proofgate">source</a></header>
+<main>
+  <section class="panel">
+    <h2>Roles</h2>
+    <div id="roles"></div>
+    <form id="roleForm">
+      <label>Company</label><input name="company" placeholder="Acme Labs" required>
+      <label>Role title</label><input name="title" placeholder="Full Stack Intern" required>
+      <label>Language the role needs</label><input name="required_language" placeholder="JavaScript">
+      <button type="submit">Add role</button>
+    </form>
+  </section>
+  <section>
+    <div class="panel" style="margin-bottom:16px">
+      <h2>Submit a repository</h2>
+      <form id="subForm">
+        <label>Role</label><select name="role_id" id="roleSelect" required></select>
+        <label>Candidate</label><input name="candidate" placeholder="Ankush Singh" required>
+        <label>Public GitHub repository</label><input name="repo_url" placeholder="https://github.com/owner/repo" required>
+        <button type="submit">Score it</button>
+        <div id="msg"></div>
+      </form>
+    </div>
+    <div class="panel"><h2>Review queue</h2><div id="queue"><p class="muted">Loading...</p></div></div>
+  </section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+let roles = [], activeRole = null;
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(path, opts) {
+  const res = await fetch(path, Object.assign({ headers: { 'content-type': 'application/json' } }, opts || {}));
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
+  return body;
+}
+function drawRoles() {
+  $('#roles').innerHTML = roles.length ? roles.map((r) =>
+    '<div class="role ' + (activeRole === r.id ? 'active' : '') + '" data-id="' + r.id + '"><b>' + esc(r.title) + '</b><small>' + esc(r.company) + (r.required_language ? ' - ' + esc(r.required_language) : '') + '</small></div>'
+  ).join('') : '<p class="muted">No roles yet. Add one on the left.</p>';
+  $('#roleSelect').innerHTML = roles.map((r) => '<option value="' + r.id + '">' + esc(r.company) + ' - ' + esc(r.title) + '</option>').join('');
+  document.querySelectorAll('.role').forEach((el) => el.addEventListener('click', () => { activeRole = Number(el.dataset.id); drawRoles(); loadQueue(); }));
+}
+function card(s) {
+  const checks = (s.checks || []).map((c) => '<span class="chk ' + (c.unknown ? 'unknown' : c.pass ? 'pass' : 'fail') + '">' + (c.pass ? '\u2713' : c.unknown ? '?' : '\u2715') + ' ' + esc(c.label) + '</span>').join('');
+  return '<div class="card"><div class="row"><div><b>' + esc(s.candidate) + '</b> <span class="muted">#' + s.id + '</span><br>'
+    + '<a href="' + esc(s.repo_url) + '" target="_blank" rel="noreferrer">' + esc(s.repo_owner + '/' + s.repo_name) + '</a></div>'
+    + '<div style="text-align:right"><span class="pill ' + esc(s.verdict) + '">' + esc(s.verdict) + ' - ' + s.score + '/100</span><br>'
+    + '<span class="muted">' + esc(s.status) + '</span></div></div>'
+    + '<div class="checks">' + checks + '</div>'
+    + (s.status === 'pending' ? '<div class="row" style="margin-top:10px"><button class="ghost" data-accept="' + s.id + '">Accept</button><button class="ghost" data-reject="' + s.id + '">Reject</button></div>' : '<p class="muted" style="margin:10px 0 0">' + esc(s.reviewer_note || '') + '</p>')
+    + '</div>';
+}
+async function loadQueue() {
+  const q = activeRole ? '?role_id=' + activeRole : '';
+  const { submissions } = await api('/api/submissions' + q);
+  $('#queue').innerHTML = submissions.length ? submissions.map(card).join('') : '<p class="muted">No submissions yet.</p>';
+  document.querySelectorAll('[data-accept]').forEach((b) => b.addEventListener('click', () => review(Number(b.dataset.accept), 'accepted')));
+  document.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => review(Number(b.dataset.reject), 'rejected')));
+}
+async function review(id, status) {
+  const note = prompt(status === 'accepted' ? 'Acceptance note (optional)' : 'Why is this rejected?') || '';
+  await api('/api/submissions/' + id, { method: 'PATCH', body: JSON.stringify({ status, reviewer_note: note }) });
+  loadQueue();
+}
+$('#roleForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  try { await api('/api/roles', { method: 'POST', body: JSON.stringify(data) }); e.target.reset(); roles = (await api('/api/roles')).roles; drawRoles(); }
+  catch (err) { $('#msg').textContent = err.message; }
+});
+$('#subForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  $('#msg').textContent = 'Fetching the repository from GitHub...';
+  try {
+    const { submission } = await api('/api/submissions', { method: 'POST', body: JSON.stringify(data) });
+    $('#msg').textContent = 'Scored ' + submission.repo_url + ': ' + submission.verdict + ' (' + submission.score + '/100)';
+    e.target.reset(); loadQueue();
+  } catch (err) { $('#msg').textContent = err.message; }
+});
+(async () => { roles = (await api('/api/roles')).roles; drawRoles(); loadQueue(); })();
+</script>
+</body></html>
