@@ -56,7 +56,7 @@ Errors are JSON: 400 for a body that fails validation, 404 for a role or reposit
 npm test
 ```
 
-Thirteen tests run on Node's built-in test runner with no dependencies: eight cover the scoring rules (URL parsing, request validation, the unknown-check path, a committed `.env` failing the hygiene check, verdict thresholds), and five drive the HTTP handlers end to end against an in-memory stand-in for Postgres (create a role, submit a repository with the GitHub API stubbed, refuse a duplicate with the real 23505 path, list with filters, accept with a note, reject an invalid status, delete, and the 404 and rate-limit paths).
+Fourteen tests run on Node's built-in test runner with no dependencies: eight cover the scoring rules (URL parsing, request validation, the unknown-check path, a committed `.env` failing the hygiene check, verdict thresholds), one checks cancellation in the browser review flow, and five drive the HTTP handlers end to end against an in-memory stand-in for Postgres (create a role, submit a repository with the GitHub API stubbed, refuse a duplicate with the real 23505 path, list with filters, accept with a note, reject an invalid status, delete, and the 404 and rate-limit paths).
 
 ## Deploying
 

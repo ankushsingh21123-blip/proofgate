@@ -15,7 +15,8 @@ label{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px}
 input,select,textarea{width:100%;background:#0d1014;border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:8px 10px;font:inherit}
 button{background:var(--accent);color:#08111f;border:0;border-radius:7px;padding:9px 14px;font-weight:600;cursor:pointer;margin-top:12px}
 button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
-.role{padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;cursor:pointer}
+section,.row>*{min-width:0;overflow-wrap:anywhere}
+.role{width:100%;color:inherit;background:transparent;text-align:left;padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;cursor:pointer}
 .role.active{border-color:var(--accent)}
 .role b{display:block}.role small{color:var(--dim)}
 .card{border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px;background:#12151b}
@@ -35,9 +36,9 @@ a{color:var(--accent)}.muted{color:var(--dim);font-size:12px}
     <h2>Roles</h2>
     <div id="roles"></div>
     <form id="roleForm">
-      <label>Company</label><input name="company" placeholder="Acme Labs" required>
-      <label>Role title</label><input name="title" placeholder="Full Stack Intern" required>
-      <label>Language the role needs</label><input name="required_language" placeholder="JavaScript">
+      <label for="company">Company</label><input id="company" name="company" placeholder="Acme Labs" required>
+      <label for="title">Role title</label><input id="title" name="title" placeholder="Full Stack Intern" required>
+      <label for="required_language">Language the role needs</label><input id="required_language" name="required_language" placeholder="JavaScript">
       <button type="submit">Add role</button>
     </form>
   </section>
@@ -45,17 +46,18 @@ a{color:var(--accent)}.muted{color:var(--dim);font-size:12px}
     <div class="panel" style="margin-bottom:16px">
       <h2>Submit a repository</h2>
       <form id="subForm">
-        <label>Role</label><select name="role_id" id="roleSelect" required></select>
-        <label>Candidate</label><input name="candidate" placeholder="Ankush Singh" required>
-        <label>Public GitHub repository</label><input name="repo_url" placeholder="https://github.com/owner/repo" required>
+        <label for="roleSelect">Role</label><select name="role_id" id="roleSelect" required></select>
+        <label for="candidate">Candidate</label><input id="candidate" name="candidate" placeholder="Ankush Singh" required>
+        <label for="repo_url">Public GitHub repository</label><input id="repo_url" name="repo_url" placeholder="https://github.com/owner/repo" required>
         <button type="submit">Score it</button>
-        <div id="msg"></div>
+        <div id="msg" role="status"></div>
       </form>
     </div>
-    <div class="panel"><h2>Review queue</h2><div id="queue"><p class="muted">Loading...</p></div></div>
+    <div class="panel"><h2>Review queue</h2><p role="status" id="reviewStatus"></p><div id="queue"><p class="muted">Loading...</p></div></div>
   </section>
 </main>
-<script>
+<script type="module">
+import { requestReview } from './review.js';
 const $ = (s) => document.querySelector(s);
 let roles = [], activeRole = null;
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -67,11 +69,25 @@ async function api(path, opts) {
 }
 function drawRoles() {
   $('#roles').innerHTML = roles.length ? roles.map((r) =>
-    '<div class="role ' + (activeRole === r.id ? 'active' : '') + '" data-id="' + r.id + '"><b>' + esc(r.title) + '</b><small>' + esc(r.company) + (r.required_language ? ' - ' + esc(r.required_language) : '') + '</small></div>'
+    '<button type="button" class="role ' + (activeRole === r.id ? 'active' : '') + '" data-id="' + r.id + '"><b>' + esc(r.title) + '</b><small>' + esc(r.company) + (r.required_language ? ' - ' + esc(r.required_language) : '') + '</small></button>'
   ).join('') : '<p class="muted">No roles yet. Add one on the left.</p>';
   $('#roleSelect').innerHTML = roles.map((r) => '<option value="' + r.id + '">' + esc(r.company) + ' - ' + esc(r.title) + '</option>').join('');
-  document.querySelectorAll('.role').forEach((el) => el.addEventListener('click', () => { activeRole = Number(el.dataset.id); drawRoles(); loadQueue(); }));
+  if (activeRole !== null) $('#roleSelect').value = String(activeRole);
+  document.querySelectorAll('.role').forEach(el => el.addEventListener('click', () => {
+    $('#roleSelect').value = el.dataset.id;
+    selectRole();
+  }));
 }
+function selectRole() {
+  activeRole = Number($('#roleSelect').value) || null;
+  document.querySelectorAll('.role').forEach(el => {
+    const selected = Number(el.dataset.id) === activeRole;
+    el.classList.toggle('active', selected);
+    el.setAttribute('aria-pressed', String(selected));
+  });
+  loadQueue();
+}
+$('#roleSelect').addEventListener('change', selectRole);
 function card(s) {
   const checks = (s.checks || []).map((c) => '<span class="chk ' + (c.unknown ? 'unknown' : c.pass ? 'pass' : 'fail') + '">' + (c.pass ? '\u2713' : c.unknown ? '?' : '\u2715') + ' ' + esc(c.label) + '</span>').join('');
   return '<div class="card"><div class="row"><div><b>' + esc(s.candidate) + '</b> <span class="muted">#' + s.id + '</span><br>'
@@ -82,17 +98,40 @@ function card(s) {
     + (s.status === 'pending' ? '<div class="row" style="margin-top:10px"><button class="ghost" data-accept="' + s.id + '">Accept</button><button class="ghost" data-reject="' + s.id + '">Reject</button></div>' : '<p class="muted" style="margin:10px 0 0">' + esc(s.reviewer_note || '') + '</p>')
     + '</div>';
 }
+let generation = 0;
 async function loadQueue() {
+  const version = ++generation;
+  $('#queue').textContent = 'Loading...';
   const q = activeRole ? '?role_id=' + activeRole : '';
-  const { submissions } = await api('/api/submissions' + q);
+  let result;
+  try {
+    result = await api('/api/submissions' + q);
+  } catch (err) {
+    if (generation === version) $('#queue').textContent = err.message;
+    return;
+  }
+  if (generation !== version) return;
+  const { submissions } = result;
   $('#queue').innerHTML = submissions.length ? submissions.map(card).join('') : '<p class="muted">No submissions yet.</p>';
   document.querySelectorAll('[data-accept]').forEach((b) => b.addEventListener('click', () => review(Number(b.dataset.accept), 'accepted')));
   document.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => review(Number(b.dataset.reject), 'rejected')));
 }
 async function review(id, status) {
-  const note = prompt(status === 'accepted' ? 'Acceptance note (optional)' : 'Why is this rejected?') || '';
-  await api('/api/submissions/' + id, { method: 'PATCH', body: JSON.stringify({ status, reviewer_note: note }) });
-  loadQueue();
+  const controls = document.querySelectorAll('[data-accept="' + id + '"],[data-reject="' + id + '"]');
+  const message = $('#reviewStatus');
+  try {
+    const saved = await requestReview(id, status, text => prompt(text), (path, opts) => {
+      controls.forEach(button => { button.disabled = true; });
+      message.textContent = 'Saving review...';
+      return api(path, opts);
+    });
+    message.textContent = saved ? 'Review saved.' : 'Canceled. No changes made.';
+    if (saved) await loadQueue();
+  } catch (err) {
+    message.textContent = 'Could not save review. ' + err.message;
+  } finally {
+    controls.forEach(button => { button.disabled = false; });
+  }
 }
 $('#roleForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -107,9 +146,17 @@ $('#subForm').addEventListener('submit', async (e) => {
   try {
     const { submission } = await api('/api/submissions', { method: 'POST', body: JSON.stringify(data) });
     $('#msg').textContent = 'Scored ' + submission.repo_url + ': ' + submission.verdict + ' (' + submission.score + '/100)';
-    e.target.reset(); loadQueue();
+    e.target.reset();
+    $('#roleSelect').value = data.role_id;
+    selectRole();
   } catch (err) { $('#msg').textContent = err.message; }
 });
-(async () => { roles = (await api('/api/roles')).roles; drawRoles(); loadQueue(); })();
+try {
+  roles = (await api('/api/roles')).roles;
+  drawRoles();
+  loadQueue();
+} catch (err) {
+  $('#queue').textContent = 'Could not load roles. ' + err.message;
+}
 </script>
 </body></html>

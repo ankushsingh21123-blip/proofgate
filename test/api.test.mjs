@@ -183,3 +183,18 @@ test('a rate-limited GitHub lookup is a 502 that says why', async () => {
     globalThis.fetch = realFetch;
   }
 });
+
+import { requestReview } from '../public/review.js';
+
+test('canceling either review makes no request, even when an empty note is allowed', async () => {
+  for (const status of ['accepted', 'rejected']) {
+    const canceled = await requestReview(3, status, () => null, () => assert.fail('unexpected review'));
+    assert.equal(canceled, false);
+  }
+  const saved = await requestReview(3, 'accepted', () => '', (path, options) => {
+    assert.equal(path, '/api/submissions/3');
+    assert.equal(options.method, 'PATCH');
+    assert.deepEqual(JSON.parse(options.body), { status: 'accepted', reviewer_note: '' });
+  });
+  assert.equal(saved, true);
+});
