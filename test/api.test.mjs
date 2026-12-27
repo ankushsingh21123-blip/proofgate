@@ -167,7 +167,7 @@ test('a repository GitHub cannot find is a 404, not a crash', async () => {
   }
 });
 
-test('a rate-limited GitHub lookup is a 502 that says why', async () => {
+test('a rate-limited GitHub lookup is a 429 that says why', async () => {
   const { db } = fakeDb();
   __setQueryForTests(db);
   const created = makeRes();
@@ -177,7 +177,7 @@ test('a rate-limited GitHub lookup is a 502 that says why', async () => {
   try {
     const res = makeRes();
     await submissionsHandler(req('POST', { role_id: created.body.role.id, candidate: 'Ankush Singh', repo_url: 'https://github.com/a/b' }), res);
-    assert.equal(res.statusCode, 502);
+    assert.equal(res.statusCode, 429);
     assert.equal(res.body.detail, 'rate_limited');
   } finally {
     globalThis.fetch = realFetch;
