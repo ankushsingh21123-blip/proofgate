@@ -68,4 +68,4 @@ Fourteen tests run on Node's built-in test runner with no dependencies: eight co
 
 - The GitHub lookup is unauthenticated unless `GITHUB_TOKEN` is set, so on a busy shared IP the tree call can be rate limited; the scorecard then says which checks were unknown instead of guessing.
 - The repository is read only through public metadata and the file tree. ProofGate does not clone, execute or trust the code it scores.
-- AI assistance was used to build this project. The design decisions, the checklist weights and the tests are mine to explain.
+- Written by Claude (Anthropic), working through Instinct, on Ankush Singh's brief and under his direction. The design decisions, the checklist weights and the tests are his to explain.
