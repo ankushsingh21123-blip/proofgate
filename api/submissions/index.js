@@ -29,6 +29,7 @@ export default async function handler(req, res) {
       if (!role.rows[0]) return json(res, 404, { error: 'role_id does not match a role' });
       const meta = await fetchRepoMeta(v.value.repo.owner, v.value.repo.name);
       if (meta.error === 'not_found') return json(res, 404, { error: 'repository not found or not public' });
+      if (meta.error === 'rate_limited') return json(res, 429, { error: 'GitHub rate limit reached, try again shortly', detail: 'rate_limited' });
       if (meta.error) return json(res, 502, { error: 'could not read the repository from GitHub', detail: meta.error });
       const scored = scoreRepo(meta.data, { required_language: role.rows[0].required_language });
       try {
